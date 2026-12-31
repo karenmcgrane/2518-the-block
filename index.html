@@ -123,10 +123,6 @@ body{margin:0;background:var(--ink);color:var(--paper);
 @media (max-width:820px){
   #sc .sticky{top:44px;height:40vh}
 }
-@media (max-width:980px){
-  #sc .sticky{transition:transform .3s ease}
-  #sc .sticky.tucked{transform:translateY(-102%)}
-}
 svg{width:100%;height:auto;max-height:88vh;overflow:visible}
 
 /* svg pieces */
@@ -1844,36 +1840,8 @@ img{display:block;max-width:100%;height:auto}
     document.getElementById('capt').textContent=c[0];
     document.getElementById('capd').textContent=c[1];
     document.querySelector('.stickycap').classList.toggle('off', !!want);
-    if(typeof panelShow==='function') panelShow();
   }
-  /* on a phone the panel tucks away while you read and comes back when you scroll up */
-  var _panel, _lastY=window.pageYOffset, _acc=0, _tucked=false, _tick=false;
-  var _mq=window.matchMedia('(max-width:980px)');
-  function panelEl(){ return _panel || (_panel=document.querySelector('#sc .sticky')); }
-  function panelShow(){
-    var p=panelEl();
-    if(p && _tucked){ _tucked=false; p.classList.remove('tucked'); }
-    _acc=0;
-  }
-  function panelHide(){
-    var p=panelEl();
-    if(!p || _tucked) return;
-    if(p.getBoundingClientRect().top > 46) return;   /* only once it is actually pinned */
-    _tucked=true; p.classList.add('tucked');
-  }
-  window.addEventListener('scroll', function(){
-    if(_tick) return; _tick=true;
-    requestAnimationFrame(function(){
-      _tick=false;
-      var y=window.pageYOffset, d=y-_lastY; _lastY=y;
-      if(!_mq.matches){ panelShow(); return; }
-      if(document.documentElement.classList.contains('rail-open')) return;
-      var lb=document.getElementById('lb');
-      if(lb && lb.classList.contains('on')) return;
-      _acc = d>0 ? Math.max(_acc,0)+d : Math.min(_acc,0)+d;
-      if(_acc>56) panelHide(); else if(_acc<-28) panelShow();
-    });
-  }, {passive:true});
+  window.setBlockState=setState;
 
   var steps=[].slice.call(document.querySelectorAll('.step'));
 
@@ -2159,6 +2127,8 @@ document.documentElement.className="js";
       return "data:image/svg+xml;charset=utf-8,"+
              encodeURIComponent(new XMLSerializer().serializeToString(c));
     }
+    window.openMap=function(svg,cap){ cur=-1; openLB(svgSrc(svg), svg.getAttribute("aria-label")||"Diagram", cap); };
+    window.makeOpenable=makeOpenable;
     ["plan","tree-maule","tree-huff","stripsvg"].forEach(function(id){
       var svg=document.getElementById(id); if(!svg) return;
       svg.style.cursor="zoom-in";
@@ -2251,6 +2221,64 @@ document.documentElement.className="js";
       else { if(i===-1||i===f.length-1){ e.preventDefault(); f[0].focus(); } }
     }
   });
+})();
+</script>
+<style>
+.mapin{display:none}
+@media screen and (max-width:980px){
+  html body #sc .sticky{position:absolute;left:0;top:0;width:1px;height:1px;padding:0;border:0;
+    overflow:hidden;opacity:0;pointer-events:none;transition:none}
+  html body .step{scroll-margin-top:24px}
+  .mapin{display:block;margin:22px 0 28px;max-width:640px;border:1px solid #2d2f35;background:#100f0c;padding:12px 12px 0}
+  .mapin svg{display:block;width:100%;height:auto;max-height:none;cursor:zoom-in}
+  .mapin figcaption{margin:10px -12px 0;padding:11px 14px 12px;border-top:1px solid #202227;
+    font:13.5px/1.5 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#90949e}
+  .mapin figcaption b{display:block;color:#c8cdd7;font-weight:600;font-size:14.5px;margin-bottom:2px}
+}
+@media screen and (max-width:820px){html body .step{scroll-margin-top:60px}}
+</style>
+<script>
+/* phones and tablets: each drawing sits in the text, instead of in a panel pinned above it */
+(function(){
+  var mq=window.matchMedia('(max-width:980px)'), done=false;
+  function build(){
+    if(done||!mq.matches||!window.setBlockState) return; done=true;
+    var plan=document.getElementById('plan'), prev=null, n=0;
+    var act=document.querySelector('.step.active');
+    [].forEach.call(document.querySelectorAll('#sc .step'),function(step){
+      var s=step.dataset.state; window.setBlockState(s);
+      var tree=document.querySelector('#sc .sticky .tree.on'), src=tree||plan;
+      var key=tree ? tree.id : [].map.call(plan.querySelectorAll('.fade.show'),function(g){return g.id}).join();
+      if(key===prev) return; prev=key; n++;
+      var v=src.cloneNode(true);
+      v.removeAttribute('class'); v.removeAttribute('style'); v.removeAttribute('tabindex');
+      v.removeAttribute('role'); v.removeAttribute('aria-describedby');
+      [].forEach.call(v.querySelectorAll('desc'),function(d){ d.parentNode.removeChild(d); });
+      if(!tree){
+        [].forEach.call(v.querySelectorAll('.fade'),function(g){
+          if(!g.classList.contains('show')) g.parentNode.removeChild(g);
+          else g.classList.remove('fade','show');
+        });
+        var gone = s==='today' ? '[data-lot="2520"],.house[data-lot="2522"],.num[data-lot="2522"]' : '.m2522';
+        [].forEach.call(v.querySelectorAll(gone),function(e){ e.parentNode.removeChild(e); });
+      }
+      v.id='m'+n; [].forEach.call(v.querySelectorAll('[id]'),function(e){ e.id='m'+n+'-'+e.id; });
+      var head=document.getElementById('capt').textContent, text=document.getElementById('capd').textContent;
+      text=text.replace(' This block diagram updates as the story progresses and the block is developed.',
+                        ' The same block is redrawn further down each time it changes.');
+      v.setAttribute('role','img'); v.setAttribute('aria-label',head+'. '+text);
+      var f=document.createElement('figure'), c=document.createElement('figcaption'), b=document.createElement('b');
+      f.className='mapin'; b.textContent=head; c.appendChild(b); c.appendChild(document.createTextNode(text));
+      f.appendChild(v); f.appendChild(c);
+      var p=step.querySelector('h2~p')||step.querySelector('h2');
+      p.parentNode.insertBefore(f,p.nextSibling);
+      if(window.makeOpenable) window.makeOpenable(v,function(){ window.openMap(v,'<b>'+head+'</b>'+text); });
+    });
+    window.setBlockState(act?act.dataset.state:'platted');
+    if(location.hash){ var e=document.getElementById(location.hash.slice(1)); if(e) e.scrollIntoView(); }
+  }
+  build();
+  if(mq.addEventListener) mq.addEventListener('change',build); else if(mq.addListener) mq.addListener(build);
 })();
 </script>
 </body></html>
